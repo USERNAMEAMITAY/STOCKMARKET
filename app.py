@@ -15,31 +15,31 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# --- עיצוב נקי ואחיד ללא צבעים צועקים ---
+# --- עיצוב נקי ואחיד ---
 st.markdown("""
 <style>
 .stApp {
-    background-color: #0b0f17;
+    background-color: #0e1117;
     color: #e5e7eb;
 }
 section[data-testid="stSidebar"] {
-    background-color: #111622;
-    border-right: 1px solid #1f2937;
+    background-color: #131822;
+    border-right: 1px solid #262e3d;
 }
 header[data-testid="stHeader"] {
-    background-color: #0b0f17 !important;
+    background-color: #0e1117 !important;
 }
 .hero-banner {
-    background-color: #121826;
-    border: 1px solid #263042;
+    background-color: #161b26;
+    border: 1px solid #2b3445;
     border-radius: 12px;
     padding: 18px 22px;
     margin-bottom: 16px;
 }
 .ticker-badge {
     display: inline-block;
-    background-color: #1f2937;
-    border: 1px solid #374151;
+    background-color: #232a3b;
+    border: 1px solid #3a455c;
     color: #f9fafb;
     font-weight: 700;
     font-size: 0.88rem;
@@ -53,8 +53,8 @@ header[data-testid="stHeader"] {
     color: #ffffff;
 }
 .news-card {
-    background-color: #121826;
-    border: 1px solid #1f2937;
+    background-color: #161b26;
+    border: 1px solid #262e3d;
     border-left: 3px solid #6b7280;
     border-radius: 10px;
     padding: 13px 16px;
@@ -484,7 +484,7 @@ with tab3:
 
 with tab4:
     st.markdown(f"### מעבדת אופציות ותנועה צפויה — **{ticker}**")
-    st.caption("מציג תנועה צפויה עד הפקיעה (Expected Move), יחס Put/Call, ואת נקודת האיזון של חוזי Call ו-Put.")
+    st.caption("מציג תנועה צפויה עד הפקיעה (Expected Move), יחס Put/Call, ואת נקודת האיזון בפקיעה לחוזי Call ו-Put.")
 
     exp_dates = load_option_expirations(ticker)
     if exp_dates and stats_summary:
@@ -512,7 +512,7 @@ with tab4:
             oc3.metric("IV גלומה בכסף (ATM)", f"{atm_iv:.1f}%")
             oc4.metric("יחס נפח Put / Call", f"{pc_ratio}")
 
-            st.caption("ב-CALL: נקודת האיזון בפקיעה היא Strike + פרמיה. ערך חיובי ב'נדרש מהמניה (%)' מראה כמה אחוזים המניה צריכה לעלות מעל המחיר הנוכחי כדי להגיע לאיזון בפקיעה.")
+            st.caption("נקודת איזון בפקיעה: ב-Call היא Strike + Last, וב-Put היא Strike - Last. העמודה 'פער מול מחיר נוכחי (%)' מציגה בכמה אחוזים נקודת האיזון גבוהה או נמוכה מהמחיר הנוכחי (ערך שלילי ב-Call אומר שהחוזה כבר בתוך הכסף).")
 
             col_c, col_p = st.columns(2)
             with col_c:
@@ -525,9 +525,9 @@ with tab4:
                 if not near_calls.empty:
                     near_calls["IV (%)"] = (near_calls["impliedVolatility"] * 100).round(1)
                     near_calls["איזון בפקיעה ($)"] = (near_calls["strike"] + near_calls["lastPrice"]).round(2)
-                    near_calls["נדרש מהמחיר הנוכחי (%)"] = (((near_calls["איזון בפקיעה ($)"] / cur_p) - 1) * 100).round(2)
+                    near_calls["פער מול מחיר נוכחי (%)"] = (((near_calls["איזון בפקיעה ($)"] / cur_p) - 1) * 100).round(2)
                     st.dataframe(
-                        near_calls[["strike", "lastPrice", "IV (%)", "volume", "openInterest", "איזון בפקיעה ($)", "נדרש מהמחיר הנוכחי (%)"]].head(8),
+                        near_calls[["strike", "lastPrice", "IV (%)", "volume", "openInterest", "איזון בפקיעה ($)", "פער מול מחיר נוכחי (%)"]].head(8),
                         use_container_width=True
                     )
                 else:
@@ -543,9 +543,9 @@ with tab4:
                 if not near_puts.empty:
                     near_puts["IV (%)"] = (near_puts["impliedVolatility"] * 100).round(1)
                     near_puts["איזון בפקיעה ($)"] = (near_puts["strike"] - near_puts["lastPrice"]).round(2)
-                    near_puts["נדרש מהמחיר הנוכחי (%)"] = (((near_puts["איזון בפקיעה ($)"] / cur_p) - 1) * 100).round(2)
+                    near_puts["פער מול מחיר נוכחי (%)"] = (((near_puts["איזון בפקיעה ($)"] / cur_p) - 1) * 100).round(2)
                     st.dataframe(
-                        near_puts[["strike", "lastPrice", "IV (%)", "volume", "openInterest", "איזון בפקיעה ($)", "נדרש מהמחיר הנוכחי (%)"]].head(8),
+                        near_puts[["strike", "lastPrice", "IV (%)", "volume", "openInterest", "איזון בפקיעה ($)", "פער מול מחיר נוכחי (%)"]].head(8),
                         use_container_width=True
                     )
                 else:
@@ -594,54 +594,4 @@ with tab6:
             if bulls:
                 res += "\n\n**זרזים חיוביים בולטים:**\n" + "\n".join([f"- {t}" for t in bulls[:3]])
             return res
-        if any(w in q for w in ["סטטיסטיק", "מחיר", "תשואה", "תנודתיות", "סטיית", "מספרים"]):
-            if not stats_summary:
-                return f"אין כרגע נתוני מחיר זמינים עבור {ticker}."
-            return (
-                f"**נתוני מפתח עבור {company_name} ({ticker}) בטווח {period}:**\n"
-                f"- **מחיר נוכחי:** ${stats_summary['price']} (שינוי יומי: {stats_summary['day_change']:+.2f}%)\n"
-                f"- **תשואה כוללת בטווח:** {stats_summary['period_change']:+.2f}%\n"
-                f"- **תשואה יומית ממוצעת:** {stats_summary['mean_ret']:+.3f}% | **סטיית תקן יומית:** {stats_summary['std_ret']:.2f}%\n"
-                f"- **אחוז ימים ירוקים:** {stats_summary['win_rate']}% (שיא יומי: {stats_summary['max_day']:+.2f}%, שפל יומי: {stats_summary['min_day']:+.2f}%)"
-            )
-        return (
-            f"אני מסתכל כרגע על **{company_name} ({ticker})**.\n"
-            f"- מחיר אחרון: **${stats_summary.get('price', 'לא זמין')}** | כתבות עדכניות שנמצאו: **{len(ticker_news_list)}**.\n"
-            "אפשר לשאול אותי: *\"מה החדשות והאזהרות על המניה?\"*, *\"מה הסטטיסטיקות שלה?\"*, או *\"איך מתמצאים באתר?\"*."
-        )
-
-    def ask_gemini_api(prompt_text, api_key):
-        context_headlines = "\n".join([f"- {x['title']}" for x in ticker_news_list[:6]])
-        system_context = (
-            f"אתה עוזר מחקר שוק ההון ואופציות בעברית בתוך אתר אישי. המניה הפעילה כרגע: {company_name} ({ticker}). "
-            f"נתונים סטטיסטיים ({period}): {stats_summary}. "
-            f"כותרות חדשות אחרונות:\n{context_headlines}\n"
-            f"ענה בעברית ברורה ותמציתית לשאלת המשתמש: {prompt_text}"
-        )
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
-        payload = json.dumps({"contents": [{"parts": [{"text": system_context}]}]}).encode("utf-8")
-        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            return data["candidates"][0]["content"]["parts"][0]["text"]
-
-    for msg in st.session_state.chat_messages:
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
-
-    user_q = st.chat_input(f"שאל שאלה על {ticker} או על האתר...")
-    if user_q:
-        st.session_state.chat_messages.append({"role": "user", "content": user_q})
-        with st.chat_message("user"):
-            st.markdown(user_q)
-
-        with st.chat_message("assistant"):
-            if gemini_key.strip():
-                try:
-                    reply = ask_gemini_api(user_q, gemini_key.strip())
-                except Exception:
-                    reply = answer_locally(user_q)
-            else:
-                reply = answer_locally(user_q)
-            st.markdown(reply)
-            st.session_state.chat_messages.append({"role": "assistant", "content": reply})
+        if any(w in q for w
