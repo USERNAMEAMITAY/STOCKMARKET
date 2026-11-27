@@ -2,6 +2,7 @@ import streamlit as st
 import yfinance as yf
 import feedparser
 import pandas as pd
+import numpy as np
 import re
 import json
 import urllib.request
@@ -68,11 +69,13 @@ if "active_ticker" not in st.session_state:
 if "active_topics" not in st.session_state:
     st.session_state.active_topics = "Federal Reserve, Inflation, AI Chips"
 if "active_period" not in st.session_state:
-    st.session_state.active_period = "1y"
+    st.session_state.active_period = "2y"
 if "chat_messages" not in st.session_state:
     st.session_state.chat_messages = [
-        {"role": "assistant", "content": "היי! אני העוזר האישי של האתר. אפשר לשאול אותי על המניה שבחרת, על החדשות האחרונות שלה, או איך להתמצא באתר."}
+        {"role": "assistant", "content": "היי! אני העוזר האישי של האתר. אפשר לשאול אותי על המניה שבחרת, על החדשות האחרונות שלה, על סטטיסטיקות תגובת מחיר, או איך להתמצא באתר."}
     ]
+if "tracked_catalysts" not in st.session_state:
+    st.session_state.tracked_catalysts = []
 
 def clean_ticker_symbol(raw_val):
     return re.sub(r"[^A-Za-z.\-]", "", (raw_val or "").strip().upper())
@@ -92,8 +95,8 @@ with st.sidebar:
     new_topics = st.text_area("נושאי מאקרו במעקב (מופרדים בפסיק)", value=st.session_state.active_topics, height=80)
     new_period = st.selectbox(
         "טווח היסטורי לסטטיסטיקות",
-        options=["1y", "3y", "5y", "max"],
-        index=["1y", "3y", "5y", "max"].index(st.session_state.active_period)
+        options=["1y", "2y", "5y", "max"],
+        index=["1y", "2y", "5y", "max"].index(st.session_state.active_period)
     )
     if st.button("💾 שמור הגדרות", use_container_width=True):
         st.session_state.active_topics = new_topics.strip()
@@ -123,8 +126,8 @@ ticker = st.session_state.active_ticker
 topics_raw = st.session_state.active_topics
 period = st.session_state.active_period
 
-RED_FLAGS = ["miss", "misses", "cut", "cuts", "delay", "delays", "lawsuit", "downgrade", "downgrades", "fall", "drop", "warning", "investigation", "recall", "slump", "plunge", "weak"]
-GREEN_FLAGS = ["beat", "beats", "raise", "raises", "upgrade", "upgrades", "surge", "record", "contract", "partnership", "approval", "growth", "rally", "soar", "strong"]
+RED_FLAGS = ["miss", "misses", "cut", "cuts", "delay", "delays", "lawsuit", "downgrade", "downgrades", "fall", "drop", "warning", "investigation", "recall", "slump", "plunge", "weak", "cancel", "cancelled", "canceled", "halt", "postpone"]
+GREEN_FLAGS = ["beat", "beats", "raise", "raises", "upgrade", "upgrades", "surge", "record", "contract", "partnership", "approval", "growth", "rally", "soar", "strong", "deal", "win"]
 FILING_NOISE = ["form 8-k", "form 10-q", "form 10-k", "sec filing", "edgar", "schedule 13g", "schedule 13d"]
 
 def clean_html(text):
@@ -169,14 +172,14 @@ def load_earnings_and_upgrades(sym):
         t = yf.Ticker(sym)
         ed = t.earnings_dates
         if ed is not None and not ed.empty:
-            earn_df = ed.dropna().head(8).copy()
+            earn_df = ed.dropna().head(10).copy()
     except Exception:
         pass
     try:
         t = yf.Ticker(sym)
         ud = t.upgrades_downgrades
         if ud is not None and not ud.empty:
-            upg_df = ud.head(8).copy()
+            upg_df = ud.head(10).copy()
     except Exception:
         pass
     return earn_df, upg_df
@@ -186,7 +189,7 @@ def fetch_news_cached(query, limit=7, mode="interesting", time_filter="when:14d"
     try:
         full_q = f"({query}) stock {time_filter}"
         if mode == "interesting":
-            full_q += ' ("earnings" OR "guidance" OR "analyst" OR "market" OR "revenue" OR "CEO" OR "shares") -8-K -10-Q'
+            full_q += ' ("earnings" OR "guidance" OR "analyst" OR "market" OR "revenue" OR "CEO" OR "shares" OR "deal" OR "contract") -8-K -10-Q'
         url = f"https://news.google.com/rss/search?q={quote(full_q)}&hl=en-US&gl=US&ceid=US:en"
         feed = feedparser.parse(url)
         entries = getattr(feed, "entries", []) or []
@@ -231,6 +234,43 @@ def fetch_news_cached(query, limit=7, mode="interesting", time_filter="when:14d"
         return items
     except Exception:
         return []
+
+def compute_event_reaction_stats(close_series, event_dates, horizons=(1, 5, 10, 20)):
+    if close_series is None or close_series.empty or not event_dates:
+        return pd.DataFrame(), 0
+
+    idx = close_series.index
+    if getattr(idx, "tz", None) is not None:
+        idx_naive = idx.tz_localize(None)
+    else:
+        idx_naive = idx
+
+    rows = []
+    valid_events = 0
+
+    for raw_dt in event_dates:
+        try:
+            dt = pd.to_datetime(raw_dt)
+            if getattr(dt, "tzinfo", None) is not None:
+                dt = dt.tz_localize(None)
+            pos = idx_naive.searchsorted(dt)
+            if pos >= len(close_series):
+                continue
+            valid_events += 1
+            base_price = float(close_series.iloc[pos])
+            row = {"תאריך אירוע": str(idx_naive[pos].date()), "מחיר בסיס ($)": round(base_price, 2)}
+            for h in horizons:
+                if pos + h < len(close_series):
+                    fut_price = float(close_series.iloc[pos + h])
+                    pct = ((fut_price / base_price) - 1) * 100
+                    row[f"+{h} ימים (%)"] = round(pct, 2)
+                else:
+                    row[f"+{h} ימים (%)"] = np.nan
+            rows.append(row)
+        except Exception:
+            continue
+
+    return pd.DataFrame(rows), valid_events
 
 hist = load_stock_history(ticker, period)
 company_name, sector_name = load_company_name(ticker)
@@ -292,9 +332,10 @@ def render_card(item, show_badge=True):
     </div>
     """, unsafe_allow_html=True)
 
-tab1, tab2, tab3, tab4 = st.tabs([
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
     f"🔥 חדשות על {ticker} ומאקרו",
     "🔬 רנטגן 90 יום לפני דוחות",
+    "🎯 סטטיסטיקת תגובת מחיר וזרזים",
     "📊 מעבדת סטטיסטיקות",
     "💬 צ'אט עוזר חכם"
 ])
@@ -355,6 +396,80 @@ with tab2:
             st.info("אין נתוני המלצות אנליסטים זמינים כרגע.")
 
 with tab3:
+    st.markdown(f"### 🎯 סטטיסטיקת תגובת מחיר אחרי אירועים — **{ticker}**")
+    st.caption("כאן אפשר לבדוק סטטיסטית איך המניה התנהגה אחרי דוחות או ימי ירידה/זרז דומים, וגם לעקוב אחרי ידיעה נקודתית (כמו ביטול עסקה לפני חודשיים) עד הדוחות.")
+
+    earn_df, _ = load_earnings_and_upgrades(ticker)
+    mode_choice = st.radio(
+        "בחר סוג אירוע לבדיקה סטטיסטית:",
+        options=["earnings", "sharp_drop"],
+        format_func=lambda x: {
+            "earnings": "📅 ימי פרסום דוחות היסטוריים",
+            "sharp_drop": "📉 ימים של ירידה יומית חדה (סימולציית ידיעה שלילית / אזהרה)"
+        }[x],
+        horizontal=True
+    )
+
+    event_dates = []
+    if mode_choice == "earnings":
+        if not earn_df.empty:
+            event_dates = list(earn_df.index)
+    else:
+        if not hist.empty and "Close" in hist.columns:
+            daily_pct = hist["Close"].pct_change() * 100
+            threshold = st.slider("סף ירידה יומית לבדיקה (%)", min_value=-15.0, max_value=-1.0, value=-3.0, step=0.5)
+            event_dates = list(daily_pct[daily_pct <= threshold].index)
+
+    if not hist.empty and "Close" in hist.columns and event_dates:
+        ev_df, ev_count = compute_event_reaction_stats(hist["Close"], event_dates, horizons=(1, 5, 10, 20))
+        if not ev_df.empty:
+            st.markdown(f"**נמצאו {ev_count} אירועים היסטוריים בטווח ({period}):**")
+            summary_rows = []
+            for col_name in ["+1 ימים (%)", "+5 ימים (%)", "+10 ימים (%)", "+20 ימים (%)"]:
+                s = ev_df[col_name].dropna()
+                if not s.empty:
+                    summary_rows.append({
+                        "חלון זמן": col_name,
+                        "תשואה ממוצעת (%)": round(float(s.mean()), 2),
+                        "חציון (%)": round(float(s.median()), 2),
+                        "אחוז מקרים חיוביים (%)": round(float((s > 0).mean() * 100), 1),
+                        "אחוז מקרים שליליים (%)": round(float((s < 0).mean() * 100), 1)
+                    })
+            if summary_rows:
+                st.dataframe(pd.DataFrame(summary_rows), use_container_width=True)
+            with st.expander("הצג פירוט כל אירוע בנפרד"):
+                st.dataframe(ev_df, use_container_width=True)
+        else:
+            st.info("אין מספיק נתוני מחירים עתידיים אחרי האירועים שנמצאו.")
+    else:
+        st.info("אין מספיק אירועים היסטוריים להצגת טבלת תגובות עבור בחירה זו.")
+
+    st.divider()
+    st.markdown("### 📝 יומן ידיעות / זרזים אישי (למשל ביטול עסקה לפני חודשיים)")
+    with st.form("catalyst_form"):
+        c_a, c_b, c_c = st.columns([1.2, 2.5, 1.2])
+        with c_a:
+            ev_date = st.date_input("תאריך הידיעה / האירוע")
+        with c_b:
+            ev_note = st.text_input("תיאור קצר", placeholder="למשל: הודעה על ביטול עסקה / עיכוב אספקה")
+        with c_c:
+            ev_type = st.selectbox("כיוון השערה", ["שלילי (צפי להכנסות/מחיר נמוך)", "חיובי (זרז חיובי)"])
+        add_ev = st.form_submit_button("➕ הוסף ליומן המעקב")
+
+    if add_ev and ev_note.strip():
+        cur_p = stats_summary.get("price")
+        st.session_state.tracked_catalysts.append({
+            "טיקר": ticker,
+            "תאריך אירוע": str(ev_date),
+            "כיוון": ev_type,
+            "תיאור": ev_note.strip(),
+            "מחיר נוכחי ($)": cur_p
+        })
+
+    if st.session_state.tracked_catalysts:
+        st.dataframe(pd.DataFrame(st.session_state.tracked_catalysts), use_container_width=True)
+
+with tab4:
     if stats_summary and not hist.empty and "Close" in hist.columns:
         st.markdown(f"### 📈 גרף מחיר וסטטיסטיקות — **{ticker}** ({period})")
         st.area_chart(hist["Close"], color="#38bdf8")
@@ -368,7 +483,7 @@ with tab3:
     else:
         st.info("אין נתונים סטטיסטיים להצגה עבור הסימול שנבחר.")
 
-with tab4:
+with tab5:
     st.markdown(f"### 💬 עוזר מחקר וניווט באתר (ממוקד ב-**{ticker}**)")
     st.caption("שאל כל שאלה על הנתונים של המניה, על החדשות האחרונות שלה, או על איך למצוא מידע באתר.")
 
@@ -383,9 +498,9 @@ with tab4:
                 "1. **שורת החיפוש למעלה:** הקלד כל טיקר אמריקאי ולחץ 'הצג מניה וחדשות'.\n"
                 "2. **טאב חדשות:** מציג כתבות עדכניות על המניה שבחרת ובצד ימין חדשות מאקרו.\n"
                 "3. **טאב רנטגן 90 יום:** מציג כתבות מ-3 החודשים האחרונים עם תיוג אזהרות/חיובי ונתוני דוחות.\n"
-                "4. **טאב מעבדת סטטיסטיקות:** מציג גרף מחיר, סטיית תקן, ממוצע תשואה יומי ואחוז ימים ירוקים."
+                "4. **טאב סטטיסטיקת תגובת מחיר וזרזים:** בודק איך המניה הגיבה אחרי דוחות או ימי ירידה חדים ומאפשר לשמור זרזים כמו ביטול עסקה."
             )
-        if any(w in q for w in ["חדשות", "אזהר", "פספוס", "סיכון", "חיובי", "קרה"]):
+        if any(w in q for w in ["חדשות", "אזהר", "פספוס", "סיכון", "חיובי", "קרה", "עסקה"]):
             res = f"**סיכום חדשות אחרונות עבור {company_name} ({ticker}):**\n"
             res += f"- נמצאו {len(ticker_news_list)} כתבות עדכניות, מתוכן **{len(warns)} עם סימני אזהרה** ו-**{len(bulls)} עם סנטימנט חיובי**.\n"
             if warns:
