@@ -15,50 +15,56 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
+# --- עיצוב נקי ואחיד ללא צבעים צועקים ---
 st.markdown("""
 <style>
 .stApp {
-    background: radial-gradient(circle at top right, #131c31 0%, #0a0e17 45%, #070a10 100%);
-    color: #f1f5f9;
+    background-color: #0b0f17;
+    color: #e5e7eb;
 }
 section[data-testid="stSidebar"] {
-    background-color: #0d1320;
+    background-color: #111622;
+    border-right: 1px solid #1f2937;
+}
+header[data-testid="stHeader"] {
+    background-color: #0b0f17 !important;
 }
 .hero-banner {
-    background: linear-gradient(135deg, rgba(37, 99, 235, 0.35) 0%, rgba(15, 23, 42, 0.92) 55%, rgba(16, 185, 129, 0.25) 100%);
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    border-radius: 16px;
-    padding: 18px 24px;
+    background-color: #121826;
+    border: 1px solid #263042;
+    border-radius: 12px;
+    padding: 18px 22px;
     margin-bottom: 16px;
 }
 .ticker-badge {
     display: inline-block;
-    background: linear-gradient(90deg, #3b82f6, #06b6d4);
-    color: white;
-    font-weight: 800;
-    font-size: 0.9rem;
-    padding: 4px 12px;
-    border-radius: 999px;
+    background-color: #1f2937;
+    border: 1px solid #374151;
+    color: #f9fafb;
+    font-weight: 700;
+    font-size: 0.88rem;
+    padding: 3px 10px;
+    border-radius: 6px;
     margin-bottom: 6px;
 }
 .hero-price {
-    font-size: 2.1rem;
+    font-size: 2rem;
     font-weight: 800;
     color: #ffffff;
 }
 .news-card {
-    background: rgba(17, 24, 39, 0.9);
+    background-color: #121826;
     border: 1px solid #1f2937;
-    border-left: 4px solid #3b82f6;
-    border-radius: 12px;
-    padding: 14px 16px;
-    margin-bottom: 12px;
+    border-left: 3px solid #6b7280;
+    border-radius: 10px;
+    padding: 13px 16px;
+    margin-bottom: 11px;
 }
-.news-card.warn { border-left-color: #f43f5e; }
-.news-card.bull { border-left-color: #10b981; }
+.news-card.warn { border-left-color: #ef4444; }
+.news-card.bull { border-left-color: #22c55e; }
 .news-summary {
-    color: #94a3b8;
-    font-size: 0.9rem;
+    color: #9ca3af;
+    font-size: 0.88rem;
     margin-top: 6px;
 }
 </style>
@@ -72,7 +78,7 @@ if "active_period" not in st.session_state:
     st.session_state.active_period = "2y"
 if "chat_messages" not in st.session_state:
     st.session_state.chat_messages = [
-        {"role": "assistant", "content": "היי! אני העוזר האישי של האתר. אפשר לשאול אותי על המניה שבחרת, על החדשות האחרונות שלה, על התנועה הצפויה באופציות, או איך להתמצא באתר."}
+        {"role": "assistant", "content": "היי! אני העוזר האישי של האתר. אפשר לשאול אותי על המניה שבחרת, על החדשות האחרונות שלה, על האופציות, או איך להתמצא באתר."}
     ]
 if "tracked_catalysts" not in st.session_state:
     st.session_state.tracked_catalysts = []
@@ -81,8 +87,8 @@ def clean_ticker_symbol(raw_val):
     return re.sub(r"[^A-Za-z.\-]", "", (raw_val or "").strip().upper())
 
 with st.sidebar:
-    st.markdown("## ⚡ PulseMarket")
-    st.caption("מערכת מחקר אישית לבורסה האמריקאית")
+    st.markdown("### PulseMarket")
+    st.caption("מחקר מניות ואופציות — ארה\"ב")
     st.divider()
 
     st.markdown("**בחירה מהירה:**")
@@ -92,30 +98,30 @@ with st.sidebar:
             st.session_state.active_ticker = sym
 
     st.divider()
-    new_topics = st.text_area("נושאי מאקרו במעקב (מופרדים בפסיק)", value=st.session_state.active_topics, height=80)
+    new_topics = st.text_area("נושאי מאקרו במעקב", value=st.session_state.active_topics, height=80)
     new_period = st.selectbox(
-        "טווח היסטורי לסטטיסטיקות",
+        "טווח היסטורי",
         options=["1y", "2y", "5y", "max"],
         index=["1y", "2y", "5y", "max"].index(st.session_state.active_period)
     )
-    if st.button("💾 שמור הגדרות", use_container_width=True):
+    if st.button("שמור הגדרות", use_container_width=True):
         st.session_state.active_topics = new_topics.strip()
         st.session_state.active_period = new_period
 
     st.divider()
-    gemini_key = st.text_input("מפתח Gemini API חינמי (אופציונלי)", type="password")
+    gemini_key = st.text_input("מפתח Gemini API (אופציונלי)", type="password")
 
 with st.form("ticker_search_form"):
     t_col1, t_col2 = st.columns([4, 1])
     with t_col1:
         typed_ticker = st.text_input(
-            "הקלד כל טיקר שנסחר בבורסה האמריקאית (למשל PLTR, AMD, META, SOFI)",
+            "הקלד כל טיקר בבורסה האמריקאית (למשל PLTR, RKLB, AMD, META)",
             value=st.session_state.active_ticker
         )
     with t_col2:
         st.write("")
         st.write("")
-        submitted = st.form_submit_button("🔍 הצג מניה וחדשות", use_container_width=True)
+        submitted = st.form_submit_button("הצג מניה וחדשות", use_container_width=True)
 
 if submitted:
     cleaned = clean_ticker_symbol(typed_ticker)
@@ -137,10 +143,10 @@ def clean_html(text):
 def classify_news(title):
     low = title.lower()
     if any(w in low for w in RED_FLAGS):
-        return "warn", "⚠️ אזהרה / לחץ"
+        return "warn", "אזהרה / לחץ"
     if any(w in low for w in GREEN_FLAGS):
-        return "bull", "✅ חיובי / זרז"
-    return "info", "📰 כתבה"
+        return "bull", "חיובי / זרז"
+    return "info", "כתבה"
 
 @st.cache_data(ttl=900, show_spinner=False)
 def load_stock_history(sym, per):
@@ -309,20 +315,20 @@ if not hist.empty and "Close" in hist.columns and len(hist) >= 2:
     }
 
     arrow = "▲" if day_change >= 0 else "▼"
-    color_txt = "#10b981" if day_change >= 0 else "#f43f5e"
+    color_txt = "#22c55e" if day_change >= 0 else "#ef4444"
     sector_tag = f" • {sector_name}" if sector_name else ""
 
     st.markdown(f"""
     <div class="hero-banner">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
             <div>
-                <span class="ticker-badge">{ticker}</span><span style="color:#94a3b8; font-size:0.85rem; margin-left:8px;">{sector_tag}</span>
-                <div style="font-size:1.35rem; font-weight:700; color:#e2e8f0;">{company_name}</div>
+                <span class="ticker-badge">{ticker}</span><span style="color:#9ca3af; font-size:0.85rem; margin-left:8px;">{sector_tag}</span>
+                <div style="font-size:1.35rem; font-weight:700; color:#f9fafb;">{company_name}</div>
             </div>
             <div style="text-align:right;">
                 <div class="hero-price">${last_price:,.2f}</div>
                 <span style="color:{color_txt}; font-weight:700;">{arrow} {day_change:+.2f}% היום</span>
-                <span style="color:#94a3b8; font-size:0.88rem; margin-left:10px;">תשואת טווח ({period}): <b>{period_change:+.1f}%</b></span>
+                <span style="color:#9ca3af; font-size:0.88rem; margin-left:10px;">תשואת טווח ({period}): <b>{period_change:+.1f}%</b></span>
             </div>
         </div>
     </div>
@@ -333,37 +339,37 @@ else:
 ticker_news_list = fetch_news_cached(news_search_term, limit=8, mode="interesting", time_filter="when:14d")
 
 def render_card(item, show_badge=True):
-    badge_html = f"<strong>{item['badge']}</strong> · " if show_badge else "<strong>🌐 עדכון שוק</strong> · "
+    badge_html = f"<strong>{item['badge']}</strong> · " if show_badge else "<strong>עדכון שוק</strong> · "
     summary_html = f'<div class="news-summary">{item["summary"]}</div>' if item["summary"] else ""
     st.markdown(f"""
     <div class="news-card {item['type']}">
-        <div style="font-size:0.8rem; color:#94a3b8; margin-bottom:5px;">{badge_html}{item['source']} · {item['pub']}</div>
-        <a href="{item['link']}" target="_blank" style="color:#f8fafc; text-decoration:none; font-weight:700; font-size:1.02rem;">{item['title']} ↗</a>
+        <div style="font-size:0.8rem; color:#9ca3af; margin-bottom:5px;">{badge_html}{item['source']} · {item['pub']}</div>
+        <a href="{item['link']}" target="_blank" style="color:#f3f4f6; text-decoration:none; font-weight:700; font-size:1.02rem;">{item['title']} ↗</a>
         {summary_html}
     </div>
     """, unsafe_allow_html=True)
 
 tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
-    f"🔥 חדשות על {ticker}",
-    "🔬 רנטגן 90 יום",
-    "🎯 תגובת מחיר וזרזים",
-    "⛓️ מעבדת אופציות",
-    "📊 סטטיסטיקות",
-    "💬 צ'אט עוזר"
+    f"חדשות על {ticker}",
+    "רנטגן 90 יום",
+    "תגובת מחיר וזרזים",
+    "מעבדת אופציות",
+    "סטטיסטיקות",
+    "צ'אט עוזר"
 ])
 
 with tab1:
     news_filter = st.radio(
         "סינון כתבות:",
         options=["interesting", "all", "filings"],
-        format_func=lambda x: {"interesting": "✨ כתבות מעניינות וניתוחים", "all": "📰 כל הכותרות", "filings": "📑 דיווחים ו-SEC בלבד"}[x],
+        format_func=lambda x: {"interesting": "כתבות מעניינות וניתוחים", "all": "כל הכותרות", "filings": "דיווחים ו-SEC בלבד"}[x],
         horizontal=True
     )
     items_to_show = ticker_news_list if news_filter == "interesting" else fetch_news_cached(news_search_term, limit=8, mode=news_filter, time_filter="when:14d")
 
     col_left, col_right = st.columns([1.2, 1])
     with col_left:
-        st.markdown(f"### 🎯 חדשות עדכניות על **{company_name} ({ticker})**")
+        st.markdown(f"### חדשות עדכניות על **{company_name} ({ticker})**")
         if items_to_show:
             for it in items_to_show:
                 render_card(it, show_badge=True)
@@ -371,10 +377,10 @@ with tab1:
             st.info(f"לא נמצאו כתבות עדכניות על {ticker} בסינון זה.")
 
     with col_right:
-        st.markdown("### 🌍 חדשות מאקרו ונושאים במעקב")
+        st.markdown("### חדשות מאקרו ונושאים במעקב")
         topics = [t.strip() for t in topics_raw.split(",") if t.strip()]
         for topic in topics:
-            st.markdown(f"#### 📌 {topic}")
+            st.markdown(f"#### {topic}")
             t_items = fetch_news_cached(f'"{topic}"', limit=3, mode=news_filter, time_filter="when:7d")
             if t_items:
                 for it in t_items:
@@ -383,7 +389,7 @@ with tab1:
                 st.caption("אין עדכונים חדשים בנושא זה.")
 
 with tab2:
-    st.markdown(f"### 🔎 סריקת 90 ימים אחרונים על **{ticker}** (רמזים לפני דוחות)")
+    st.markdown(f"### סריקת 90 ימים אחרונים על **{ticker}**")
     items_90d = fetch_news_cached(news_search_term, limit=10, mode="interesting", time_filter="when:90d")
     if items_90d:
         for it in items_90d:
@@ -394,28 +400,28 @@ with tab2:
     earn_df, upg_df = load_earnings_and_upgrades(ticker)
     c_earn, c_upg = st.columns(2)
     with c_earn:
-        st.markdown("#### 💰 היסטוריית הפתעות בדוחות (EPS)")
+        st.markdown("#### היסטוריית הפתעות בדוחות (EPS)")
         if not earn_df.empty:
             st.dataframe(earn_df, use_container_width=True)
         else:
             st.info("אין נתוני הפתעות דוחות זמינים כרגע לטיקר זה.")
 
     with c_upg:
-        st.markdown("#### 🏦 שינויי המלצות אנליסטים")
+        st.markdown("#### שינויי המלצות אנליסטים")
         if not upg_df.empty:
             st.dataframe(upg_df, use_container_width=True)
         else:
             st.info("אין נתוני המלצות אנליסטים זמינים כרגע.")
 
 with tab3:
-    st.markdown(f"### 🎯 סטטיסטיקת תגובת מחיר אחרי אירועים — **{ticker}**")
+    st.markdown(f"### סטטיסטיקת תגובת מחיר אחרי אירועים — **{ticker}**")
     earn_df, _ = load_earnings_and_upgrades(ticker)
     mode_choice = st.radio(
         "בחר סוג אירוע לבדיקה סטטיסטית:",
         options=["earnings", "sharp_drop"],
         format_func=lambda x: {
-            "earnings": "📅 ימי פרסום דוחות היסטוריים",
-            "sharp_drop": "📉 ימים של ירידה יומית חדה (סימולציית ידיעה שלילית)"
+            "earnings": "ימי פרסום דוחות היסטוריים",
+            "sharp_drop": "ימים של ירידה יומית חדה"
         }[x],
         horizontal=True
     )
@@ -453,7 +459,7 @@ with tab3:
         st.info("אין מספיק אירועים היסטוריים להצגת טבלת תגובות עבור בחירה זו.")
 
     st.divider()
-    st.markdown("### 📝 יומן ידיעות / זרזים אישי")
+    st.markdown("### יומן ידיעות / זרזים אישי")
     with st.form("catalyst_form"):
         c_a, c_b, c_c = st.columns([1.2, 2.5, 1.2])
         with c_a:
@@ -462,7 +468,7 @@ with tab3:
             ev_note = st.text_input("תיאור קצר", placeholder="למשל: ביטול עסקה / עיכוב אספקה")
         with c_c:
             ev_type = st.selectbox("כיוון השערה", ["שלילי (צפי לירידה)", "חיובי (זרז חיובי)"])
-        add_ev = st.form_submit_button("➕ הוסף ליומן המעקב")
+        add_ev = st.form_submit_button("הוסף ליומן המעקב")
 
     if add_ev and ev_note.strip():
         st.session_state.tracked_catalysts.append({
@@ -477,12 +483,12 @@ with tab3:
         st.dataframe(pd.DataFrame(st.session_state.tracked_catalysts), use_container_width=True)
 
 with tab4:
-    st.markdown(f"### ⛓️ מעבדת אופציות ותנועה צפויה — **{ticker}**")
-    st.caption("מציג כמה אחוזים השוק מתמחר שהמניה תזוז עד הפקיעה (Expected Move), יחס Put/Call, ואת החוזים הקרובים לכסף.")
+    st.markdown(f"### מעבדת אופציות ותנועה צפויה — **{ticker}**")
+    st.caption("מציג תנועה צפויה עד הפקיעה (Expected Move), יחס Put/Call, ואת נקודת האיזון של חוזי Call ו-Put.")
 
     exp_dates = load_option_expirations(ticker)
     if exp_dates and stats_summary:
-        selected_exp = st.selectbox("בחר תאריך פקיעה (Expiration Date):", options=exp_dates[:10])
+        selected_exp = st.selectbox("בחר תאריך פקיעה:", options=exp_dates[:10])
         calls_df, puts_df = load_option_chain_for_date(ticker, selected_exp)
         cur_p = stats_summary["price"]
 
@@ -506,26 +512,44 @@ with tab4:
             oc3.metric("IV גלומה בכסף (ATM)", f"{atm_iv:.1f}%")
             oc4.metric("יחס נפח Put / Call", f"{pc_ratio}")
 
-            st.info(f"💡 כדי שאופציה קרובה לכסף תרוויח בפקיעה ({selected_exp}), המניה חייבת לזוז יותר מ-**{expected_move_pct:.2f}%** (מעבר לתנועה שכבר מתומחרת במחיר האופציה).")
+            st.caption("ב-CALL: נקודת האיזון בפקיעה היא Strike + פרמיה. ערך חיובי ב'נדרש מהמניה (%)' מראה כמה אחוזים המניה צריכה לעלות מעל המחיר הנוכחי כדי להגיע לאיזון בפקיעה.")
 
             col_c, col_p = st.columns(2)
             with col_c:
-                st.markdown("#### 🟢 חוזי Call (קרובים למחיר הנוכחי)")
-                near_calls = calls_df[(calls_df["strike"] >= cur_p * 0.90) & (calls_df["strike"] <= cur_p * 1.15)].copy()
+                st.markdown("#### חוזי Call (קרובים למחיר הנוכחי)")
+                near_calls = calls_df[
+                    (calls_df["strike"] >= cur_p * 0.90) &
+                    (calls_df["strike"] <= cur_p * 1.15) &
+                    (calls_df["lastPrice"] >= 0.05)
+                ].copy()
                 if not near_calls.empty:
                     near_calls["IV (%)"] = (near_calls["impliedVolatility"] * 100).round(1)
-                    near_calls["יעד איזון ($)"] = (near_calls["strike"] + near_calls["lastPrice"]).round(2)
-                    near_calls["נדרש מהמניה (%)"] = (((near_calls["יעד איזון ($)"] / cur_p) - 1) * 100).round(2)
-                    st.dataframe(near_calls[["strike", "lastPrice", "IV (%)", "volume", "openInterest", "יעד איזון ($)", "נדרש מהמניה (%)"]].head(8), use_container_width=True)
+                    near_calls["איזון בפקיעה ($)"] = (near_calls["strike"] + near_calls["lastPrice"]).round(2)
+                    near_calls["נדרש מהמחיר הנוכחי (%)"] = (((near_calls["איזון בפקיעה ($)"] / cur_p) - 1) * 100).round(2)
+                    st.dataframe(
+                        near_calls[["strike", "lastPrice", "IV (%)", "volume", "openInterest", "איזון בפקיעה ($)", "נדרש מהמחיר הנוכחי (%)"]].head(8),
+                        use_container_width=True
+                    )
+                else:
+                    st.info("אין חוזי Call סחירים בטווח הסטרייקים הזה.")
 
             with col_p:
-                st.markdown("#### 🔴 חוזי Put (קרובים למחיר הנוכחי)")
-                near_puts = puts_df[(puts_df["strike"] >= cur_p * 0.85) & (puts_df["strike"] <= cur_p * 1.10)].copy()
+                st.markdown("#### חוזי Put (קרובים למחיר הנוכחי)")
+                near_puts = puts_df[
+                    (puts_df["strike"] >= cur_p * 0.85) &
+                    (puts_df["strike"] <= cur_p * 1.10) &
+                    (puts_df["lastPrice"] >= 0.05)
+                ].copy()
                 if not near_puts.empty:
                     near_puts["IV (%)"] = (near_puts["impliedVolatility"] * 100).round(1)
-                    near_puts["יעד איזון ($)"] = (near_puts["strike"] - near_puts["lastPrice"]).round(2)
-                    near_puts["נדרש מהמניה (%)"] = (((near_puts["יעד איזון ($)"] / cur_p) - 1) * 100).round(2)
-                    st.dataframe(near_puts[["strike", "lastPrice", "IV (%)", "volume", "openInterest", "יעד איזון ($)", "נדרש מהמניה (%)"]].head(8), use_container_width=True)
+                    near_puts["איזון בפקיעה ($)"] = (near_puts["strike"] - near_puts["lastPrice"]).round(2)
+                    near_puts["נדרש מהמחיר הנוכחי (%)"] = (((near_puts["איזון בפקיעה ($)"] / cur_p) - 1) * 100).round(2)
+                    st.dataframe(
+                        near_puts[["strike", "lastPrice", "IV (%)", "volume", "openInterest", "איזון בפקיעה ($)", "נדרש מהמחיר הנוכחי (%)"]].head(8),
+                        use_container_width=True
+                    )
+                else:
+                    st.info("אין חוזי Put סחירים בטווח הסטרייקים הזה.")
         else:
             st.info("אין נתוני שרשרת אופציות זמינים לתאריך זה.")
     else:
@@ -533,8 +557,8 @@ with tab4:
 
 with tab5:
     if stats_summary and not hist.empty and "Close" in hist.columns:
-        st.markdown(f"### 📈 גרף מחיר וסטטיסטיקות — **{ticker}** ({period})")
-        st.area_chart(hist["Close"], color="#38bdf8")
+        st.markdown(f"### גרף מחיר וסטטיסטיקות — **{ticker}** ({period})")
+        st.area_chart(hist["Close"], color="#60a5fa")
 
         m1, m2, m3, m4, m5 = st.columns(5)
         m1.metric("תשואה יומית ממוצעת", f"{stats_summary['mean_ret']:+.2f}%")
@@ -546,7 +570,7 @@ with tab5:
         st.info("אין נתונים סטטיסטיים להצגה עבור הסימול שנבחר.")
 
 with tab6:
-    st.markdown(f"### 💬 עוזר מחקר וניווט באתר (ממוקד ב-**{ticker}**)")
+    st.markdown(f"### עוזר מחקר וניווט באתר (ממוקד ב-**{ticker}**)")
     st.caption("שאל כל שאלה על הנתונים של המניה, על החדשות האחרונות שלה, או על איך למצוא מידע באתר.")
 
     def answer_locally(question):
@@ -560,15 +584,15 @@ with tab6:
                 "1. **שורת החיפוש למעלה:** הקלד כל טיקר אמריקאי ולחץ 'הצג מניה וחדשות'.\n"
                 "2. **טאב חדשות:** מציג כתבות עדכניות על המניה שבחרת ובצד ימין חדשות מאקרו.\n"
                 "3. **טאב תגובת מחיר וזרזים:** בודק סטטיסטית איך המניה זזה אחרי דוחות או ימי ירידה חדים.\n"
-                "4. **טאב מעבדת אופציות:** מציג כמה אחוזים השוק מתמחר שהמניה תזוז עד הפקיעה (Expected Move) ומה יעד האיזון של כל אופציה."
+                "4. **טאב מעבדת אופציות:** מציג תנועה צפויה (Expected Move) ונקודת איזון בפקיעה לחוזי Call ו-Put."
             )
         if any(w in q for w in ["חדשות", "אזהר", "פספוס", "סיכון", "חיובי", "קרה", "עסקה"]):
             res = f"**סיכום חדשות אחרונות עבור {company_name} ({ticker}):**\n"
             res += f"- נמצאו {len(ticker_news_list)} כתבות עדכניות, מתוכן **{len(warns)} עם סימני אזהרה** ו-**{len(bulls)} עם סנטימנט חיובי**.\n"
             if warns:
-                res += "\n**כותרות אזהרה בולטות:**\n" + "\n".join([f"- ⚠️ {t}" for t in warns[:3]])
+                res += "\n**כותרות אזהרה בולטות:**\n" + "\n".join([f"- {t}" for t in warns[:3]])
             if bulls:
-                res += "\n\n**זרזים חיוביים בולטים:**\n" + "\n".join([f"- ✅ {t}" for t in bulls[:3]])
+                res += "\n\n**זרזים חיוביים בולטים:**\n" + "\n".join([f"- {t}" for t in bulls[:3]])
             return res
         if any(w in q for w in ["סטטיסטיק", "מחיר", "תשואה", "תנודתיות", "סטיית", "מספרים"]):
             if not stats_summary:
