@@ -361,16 +361,4 @@ with tab1:
     news_filter = st.radio(
         "סינון כתבות:",
         options=["interesting", "all", "filings"],
-        format_func=lambda x: {"interesting": "כתבות מעניינות וניתוחים", "all": "כל הכותרות", "filings": "דיווחים ו-SEC בלבד"}[x],
-        horizontal=True
-    )
-    items_to_show = ticker_news_list if news_filter == "interesting" else fetch_news_cached(news_search_term, limit=8, mode=news_filter, time_filter="when:14d")
-
-    col_left, col_right = st.columns([1.2, 1])
-    with col_left:
-        st.markdown(f"### חדשות עדכניות על **{company_name} ({ticker})**")
-        if items_to_show:
-            for it in items_to_show:
-                render_card(it, show_badge=True)
-        else:
-            st.info(f"לא נמצאו כתבות עדכניות על
+        format_func=lambda x: {"interesting": "כתבות מעניינות וניתוחים", "all": "כל הכותרות", "filings": "דיווחים ו-SEC בלבד
