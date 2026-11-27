@@ -285,4 +285,162 @@ def render_card(item, show_badge=True):
     badge_html = f"<strong>{item['badge']}</strong> · " if show_badge else "<strong>🌐 עדכון שוק</strong> · "
     summary_html = f'<div class="news-summary">{item["summary"]}</div>' if item["summary"] else ""
     st.markdown(f"""
-    <div class="news
+    <div class="news-card {item['type']}">
+        <div style="font-size:0.8rem; color:#94a3b8; margin-bottom:5px;">{badge_html}{item['source']} · {item['pub']}</div>
+        <a href="{item['link']}" target="_blank" style="color:#f8fafc; text-decoration:none; font-weight:700; font-size:1.02rem;">{item['title']} ↗</a>
+        {summary_html}
+    </div>
+    """, unsafe_allow_html=True)
+
+tab1, tab2, tab3, tab4 = st.tabs([
+    f"🔥 חדשות על {ticker} ומאקרו",
+    "🔬 רנטגן 90 יום לפני דוחות",
+    "📊 מעבדת סטטיסטיקות",
+    "💬 צ'אט עוזר חכם"
+])
+
+with tab1:
+    news_filter = st.radio(
+        "סינון כתבות:",
+        options=["interesting", "all", "filings"],
+        format_func=lambda x: {"interesting": "✨ כתבות מעניינות וניתוחים", "all": "📰 כל הכותרות", "filings": "📑 דיווחים ו-SEC בלבד"}[x],
+        horizontal=True
+    )
+    items_to_show = ticker_news_list if news_filter == "interesting" else fetch_news_cached(news_search_term, limit=8, mode=news_filter, time_filter="when:14d")
+
+    col_left, col_right = st.columns([1.2, 1])
+    with col_left:
+        st.markdown(f"### 🎯 חדשות עדכניות על **{company_name} ({ticker})**")
+        if items_to_show:
+            for it in items_to_show:
+                render_card(it, show_badge=True)
+        else:
+            st.info(f"לא נמצאו כתבות עדכניות על {ticker} בסינון זה.")
+
+    with col_right:
+        st.markdown("### 🌍 חדשות מאקרו ונושאים במעקב")
+        topics = [t.strip() for t in topics_raw.split(",") if t.strip()]
+        for topic in topics:
+            st.markdown(f"#### 📌 {topic}")
+            t_items = fetch_news_cached(f'"{topic}"', limit=3, mode=news_filter, time_filter="when:7d")
+            if t_items:
+                for it in t_items:
+                    render_card(it, show_badge=False)
+            else:
+                st.caption("אין עדכונים חדשים בנושא זה.")
+
+with tab2:
+    st.markdown(f"### 🔎 סריקת 90 ימים אחרונים על **{ticker}** (רמזים לפני דוחות)")
+    items_90d = fetch_news_cached(news_search_term, limit=10, mode="interesting", time_filter="when:90d")
+    if items_90d:
+        for it in items_90d:
+            render_card(it, show_badge=True)
+    else:
+        st.info("לא נמצאו כתבות ב-90 הימים האחרונים.")
+
+    earn_df, upg_df = load_earnings_and_upgrades(ticker)
+    c_earn, c_upg = st.columns(2)
+    with c_earn:
+        st.markdown("#### 💰 היסטוריית הפתעות בדוחות (EPS)")
+        if not earn_df.empty:
+            st.dataframe(earn_df, use_container_width=True)
+        else:
+            st.info("אין נתוני הפתעות דוחות זמינים כרגע לטיקר זה.")
+
+    with c_upg:
+        st.markdown("#### 🏦 שינויי המלצות אנליסטים")
+        if not upg_df.empty:
+            st.dataframe(upg_df, use_container_width=True)
+        else:
+            st.info("אין נתוני המלצות אנליסטים זמינים כרגע.")
+
+with tab3:
+    if stats_summary and not hist.empty and "Close" in hist.columns:
+        st.markdown(f"### 📈 גרף מחיר וסטטיסטיקות — **{ticker}** ({period})")
+        st.area_chart(hist["Close"], color="#38bdf8")
+
+        m1, m2, m3, m4, m5 = st.columns(5)
+        m1.metric("תשואה יומית ממוצעת", f"{stats_summary['mean_ret']:+.2f}%")
+        m2.metric("סטיית תקן יומית", f"{stats_summary['std_ret']:.2f}%")
+        m3.metric("אחוז ימים ירוקים", f"{stats_summary['win_rate']:.1f}%")
+        m4.metric("היום הכי חזק", f"{stats_summary['max_day']:+.2f}%")
+        m5.metric("היום הכי חלש", f"{stats_summary['min_day']:+.2f}%")
+    else:
+        st.info("אין נתונים סטטיסטיים להצגה עבור הסימול שנבחר.")
+
+with tab4:
+    st.markdown(f"### 💬 עוזר מחקר וניווט באתר (ממוקד ב-**{ticker}**)")
+    st.caption("שאל כל שאלה על הנתונים של המניה, על החדשות האחרונות שלה, או על איך למצוא מידע באתר.")
+
+    def answer_locally(question):
+        q = question.lower()
+        warns = [x["title"] for x in ticker_news_list if x["type"] == "warn"]
+        bulls = [x["title"] for x in ticker_news_list if x["type"] == "bull"]
+
+        if any(w in q for w in ["עזרה", "איך", "ניווט", "להתמצא", "איפה", "טאב"]):
+            return (
+                "**איך מתמצאים באתר בקלות:**\n"
+                "1. **שורת החיפוש למעלה:** הקלד כל טיקר אמריקאי ולחץ 'הצג מניה וחדשות'.\n"
+                "2. **טאב חדשות:** מציג כתבות עדכניות על המניה שבחרת ובצד ימין חדשות מאקרו.\n"
+                "3. **טאב רנטגן 90 יום:** מציג כתבות מ-3 החודשים האחרונים עם תיוג אזהרות/חיובי ונתוני דוחות.\n"
+                "4. **טאב מעבדת סטטיסטיקות:** מציג גרף מחיר, סטיית תקן, ממוצע תשואה יומי ואחוז ימים ירוקים."
+            )
+        if any(w in q for w in ["חדשות", "אזהר", "פספוס", "סיכון", "חיובי", "קרה"]):
+            res = f"**סיכום חדשות אחרונות עבור {company_name} ({ticker}):**\n"
+            res += f"- נמצאו {len(ticker_news_list)} כתבות עדכניות, מתוכן **{len(warns)} עם סימני אזהרה** ו-**{len(bulls)} עם סנטימנט חיובי**.\n"
+            if warns:
+                res += "\n**כותרות אזהרה בולטות:**\n" + "\n".join([f"- ⚠️ {t}" for t in warns[:3]])
+            if bulls:
+                res += "\n\n**זרזים חיוביים בולטים:**\n" + "\n".join([f"- ✅ {t}" for t in bulls[:3]])
+            return res
+        if any(w in q for w in ["סטטיסטיק", "מחיר", "תשואה", "תנודתיות", "סטיית", "מספרים"]):
+            if not stats_summary:
+                return f"אין כרגע נתוני מחיר זמינים עבור {ticker}."
+            return (
+                f"**נתוני מפתח עבור {company_name} ({ticker}) בטווח {period}:**\n"
+                f"- **מחיר נוכחי:** ${stats_summary['price']} (שינוי יומי: {stats_summary['day_change']:+.2f}%)\n"
+                f"- **תשואה כוללת בטווח:** {stats_summary['period_change']:+.2f}%\n"
+                f"- **תשואה יומית ממוצעת:** {stats_summary['mean_ret']:+.3f}% | **סטיית תקן יומית:** {stats_summary['std_ret']:.2f}%\n"
+                f"- **אחוז ימים ירוקים:** {stats_summary['win_rate']}% (שיא יומי: {stats_summary['max_day']:+.2f}%, שפל יומי: {stats_summary['min_day']:+.2f}%)"
+            )
+        return (
+            f"אני מסתכל כרגע על **{company_name} ({ticker})**.\n"
+            f"- מחיר אחרון: **${stats_summary.get('price', 'לא זמין')}** | כתבות עדכניות שנמצאו: **{len(ticker_news_list)}**.\n"
+            "אפשר לשאול אותי: *\"מה החדשות והאזהרות על המניה?\"*, *\"מה הסטטיסטיקות שלה?\"*, או *\"איך מתמצאים באתר?\"*."
+        )
+
+    def ask_gemini_api(prompt_text, api_key):
+        context_headlines = "\n".join([f"- {x['title']}" for x in ticker_news_list[:6]])
+        system_context = (
+            f"אתה עוזר מחקר שוק ההון בעברית בתוך אתר אישי. המניה הפעילה כרגע: {company_name} ({ticker}). "
+            f"נתונים סטטיסטיים ({period}): {stats_summary}. "
+            f"כותרות חדשות אחרונות:\n{context_headlines}\n"
+            f"ענה בעברית ברורה ותמציתית לשאלת המשתמש: {prompt_text}"
+        )
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+        payload = json.dumps({"contents": [{"parts": [{"text": system_context}]}]}).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return data["candidates"][0]["content"]["parts"][0]["text"]
+
+    for msg in st.session_state.chat_messages:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
+
+    user_q = st.chat_input(f"שאל שאלה על {ticker} או על האתר...")
+    if user_q:
+        st.session_state.chat_messages.append({"role": "user", "content": user_q})
+        with st.chat_message("user"):
+            st.markdown(user_q)
+
+        with st.chat_message("assistant"):
+            if gemini_key.strip():
+                try:
+                    reply = ask_gemini_api(user_q, gemini_key.strip())
+                except Exception:
+                    reply = answer_locally(user_q)
+            else:
+                reply = answer_locally(user_q)
+            st.markdown(reply)
+            st.session_state.chat_messages.append({"role": "assistant", "content": reply})
