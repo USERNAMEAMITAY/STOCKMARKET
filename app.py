@@ -9,7 +9,7 @@ import urllib.request
 from urllib.parse import quote
 
 st.set_page_config(
-    page_title="PulseMarket · US Stocks",
+    page_title="PulseMarket · US Stocks & Options",
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -72,7 +72,7 @@ if "active_period" not in st.session_state:
     st.session_state.active_period = "2y"
 if "chat_messages" not in st.session_state:
     st.session_state.chat_messages = [
-        {"role": "assistant", "content": "היי! אני העוזר האישי של האתר. אפשר לשאול אותי על המניה שבחרת, על החדשות האחרונות שלה, על סטטיסטיקות תגובת מחיר, או איך להתמצא באתר."}
+        {"role": "assistant", "content": "היי! אני העוזר האישי של האתר. אפשר לשאול אותי על המניה שבחרת, על החדשות האחרונות שלה, על התנועה הצפויה באופציות, או איך להתמצא באתר."}
     ]
 if "tracked_catalysts" not in st.session_state:
     st.session_state.tracked_catalysts = []
@@ -147,9 +147,7 @@ def load_stock_history(sym, per):
     try:
         t = yf.Ticker(sym)
         df = t.history(period=per)
-        if df is None:
-            return pd.DataFrame()
-        return df
+        return df if df is not None else pd.DataFrame()
     except Exception:
         return pd.DataFrame()
 
@@ -183,6 +181,23 @@ def load_earnings_and_upgrades(sym):
     except Exception:
         pass
     return earn_df, upg_df
+
+@st.cache_data(ttl=600, show_spinner=False)
+def load_option_expirations(sym):
+    try:
+        t = yf.Ticker(sym)
+        return list(t.options) if t.options else []
+    except Exception:
+        return []
+
+@st.cache_data(ttl=600, show_spinner=False)
+def load_option_chain_for_date(sym, exp_date):
+    try:
+        t = yf.Ticker(sym)
+        chain = t.option_chain(exp_date)
+        return chain.calls.copy(), chain.puts.copy()
+    except Exception:
+        return pd.DataFrame(), pd.DataFrame()
 
 @st.cache_data(ttl=600, show_spinner=False)
 def fetch_news_cached(query, limit=7, mode="interesting", time_filter="when:14d"):
@@ -240,14 +255,10 @@ def compute_event_reaction_stats(close_series, event_dates, horizons=(1, 5, 10, 
         return pd.DataFrame(), 0
 
     idx = close_series.index
-    if getattr(idx, "tz", None) is not None:
-        idx_naive = idx.tz_localize(None)
-    else:
-        idx_naive = idx
+    idx_naive = idx.tz_localize(None) if getattr(idx, "tz", None) is not None else idx
 
     rows = []
     valid_events = 0
-
     for raw_dt in event_dates:
         try:
             dt = pd.to_datetime(raw_dt)
@@ -332,12 +343,13 @@ def render_card(item, show_badge=True):
     </div>
     """, unsafe_allow_html=True)
 
-tab1, tab2, tab3, tab4, tab5 = st.tabs([
-    f"🔥 חדשות על {ticker} ומאקרו",
-    "🔬 רנטגן 90 יום לפני דוחות",
-    "🎯 סטטיסטיקת תגובת מחיר וזרזים",
-    "📊 מעבדת סטטיסטיקות",
-    "💬 צ'אט עוזר חכם"
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
+    f"🔥 חדשות על {ticker}",
+    "🔬 רנטגן 90 יום",
+    "🎯 תגובת מחיר וזרזים",
+    "⛓️ מעבדת אופציות",
+    "📊 סטטיסטיקות",
+    "💬 צ'אט עוזר"
 ])
 
 with tab1:
@@ -397,15 +409,13 @@ with tab2:
 
 with tab3:
     st.markdown(f"### 🎯 סטטיסטיקת תגובת מחיר אחרי אירועים — **{ticker}**")
-    st.caption("כאן אפשר לבדוק סטטיסטית איך המניה התנהגה אחרי דוחות או ימי ירידה/זרז דומים, וגם לעקוב אחרי ידיעה נקודתית (כמו ביטול עסקה לפני חודשיים) עד הדוחות.")
-
     earn_df, _ = load_earnings_and_upgrades(ticker)
     mode_choice = st.radio(
         "בחר סוג אירוע לבדיקה סטטיסטית:",
         options=["earnings", "sharp_drop"],
         format_func=lambda x: {
             "earnings": "📅 ימי פרסום דוחות היסטוריים",
-            "sharp_drop": "📉 ימים של ירידה יומית חדה (סימולציית ידיעה שלילית / אזהרה)"
+            "sharp_drop": "📉 ימים של ירידה יומית חדה (סימולציית ידיעה שלילית)"
         }[x],
         horizontal=True
     )
@@ -439,37 +449,89 @@ with tab3:
                 st.dataframe(pd.DataFrame(summary_rows), use_container_width=True)
             with st.expander("הצג פירוט כל אירוע בנפרד"):
                 st.dataframe(ev_df, use_container_width=True)
-        else:
-            st.info("אין מספיק נתוני מחירים עתידיים אחרי האירועים שנמצאו.")
     else:
         st.info("אין מספיק אירועים היסטוריים להצגת טבלת תגובות עבור בחירה זו.")
 
     st.divider()
-    st.markdown("### 📝 יומן ידיעות / זרזים אישי (למשל ביטול עסקה לפני חודשיים)")
+    st.markdown("### 📝 יומן ידיעות / זרזים אישי")
     with st.form("catalyst_form"):
         c_a, c_b, c_c = st.columns([1.2, 2.5, 1.2])
         with c_a:
-            ev_date = st.date_input("תאריך הידיעה / האירוע")
+            ev_date = st.date_input("תאריך הידיעה")
         with c_b:
-            ev_note = st.text_input("תיאור קצר", placeholder="למשל: הודעה על ביטול עסקה / עיכוב אספקה")
+            ev_note = st.text_input("תיאור קצר", placeholder="למשל: ביטול עסקה / עיכוב אספקה")
         with c_c:
-            ev_type = st.selectbox("כיוון השערה", ["שלילי (צפי להכנסות/מחיר נמוך)", "חיובי (זרז חיובי)"])
+            ev_type = st.selectbox("כיוון השערה", ["שלילי (צפי לירידה)", "חיובי (זרז חיובי)"])
         add_ev = st.form_submit_button("➕ הוסף ליומן המעקב")
 
     if add_ev and ev_note.strip():
-        cur_p = stats_summary.get("price")
         st.session_state.tracked_catalysts.append({
             "טיקר": ticker,
             "תאריך אירוע": str(ev_date),
             "כיוון": ev_type,
             "תיאור": ev_note.strip(),
-            "מחיר נוכחי ($)": cur_p
+            "מחיר נוכחי ($)": stats_summary.get("price")
         })
 
     if st.session_state.tracked_catalysts:
         st.dataframe(pd.DataFrame(st.session_state.tracked_catalysts), use_container_width=True)
 
 with tab4:
+    st.markdown(f"### ⛓️ מעבדת אופציות ותנועה צפויה — **{ticker}**")
+    st.caption("מציג כמה אחוזים השוק מתמחר שהמניה תזוז עד הפקיעה (Expected Move), יחס Put/Call, ואת החוזים הקרובים לכסף.")
+
+    exp_dates = load_option_expirations(ticker)
+    if exp_dates and stats_summary:
+        selected_exp = st.selectbox("בחר תאריך פקיעה (Expiration Date):", options=exp_dates[:10])
+        calls_df, puts_df = load_option_chain_for_date(ticker, selected_exp)
+        cur_p = stats_summary["price"]
+
+        if not calls_df.empty and not puts_df.empty:
+            atm_call = calls_df.iloc[(calls_df["strike"] - cur_p).abs().argsort()[:1]]
+            atm_put = puts_df.iloc[(puts_df["strike"] - cur_p).abs().argsort()[:1]]
+
+            call_mid = float(atm_call["lastPrice"].iloc[0])
+            put_mid = float(atm_put["lastPrice"].iloc[0])
+            atm_iv = float(atm_call["impliedVolatility"].iloc[0]) * 100
+            expected_move_usd = call_mid + put_mid
+            expected_move_pct = (expected_move_usd / cur_p) * 100 if cur_p else 0
+
+            total_call_vol = float(calls_df["volume"].fillna(0).sum())
+            total_put_vol = float(puts_df["volume"].fillna(0).sum())
+            pc_ratio = round(total_put_vol / total_call_vol, 2) if total_call_vol > 0 else 0
+
+            oc1, oc2, oc3, oc4 = st.columns(4)
+            oc1.metric("תנועה צפויה עד הפקיעה", f"±{expected_move_pct:.2f}%", f"±${expected_move_usd:.2f}")
+            oc2.metric("טווח מחיר מתומחר", f"${cur_p - expected_move_usd:.1f} - ${cur_p + expected_move_usd:.1f}")
+            oc3.metric("IV גלומה בכסף (ATM)", f"{atm_iv:.1f}%")
+            oc4.metric("יחס נפח Put / Call", f"{pc_ratio}")
+
+            st.info(f"💡 כדי שאופציה קרובה לכסף תרוויח בפקיעה ({selected_exp}), המניה חייבת לזוז יותר מ-**{expected_move_pct:.2f}%** (מעבר לתנועה שכבר מתומחרת במחיר האופציה).")
+
+            col_c, col_p = st.columns(2)
+            with col_c:
+                st.markdown("#### 🟢 חוזי Call (קרובים למחיר הנוכחי)")
+                near_calls = calls_df[(calls_df["strike"] >= cur_p * 0.90) & (calls_df["strike"] <= cur_p * 1.15)].copy()
+                if not near_calls.empty:
+                    near_calls["IV (%)"] = (near_calls["impliedVolatility"] * 100).round(1)
+                    near_calls["יעד איזון ($)"] = (near_calls["strike"] + near_calls["lastPrice"]).round(2)
+                    near_calls["נדרש מהמניה (%)"] = (((near_calls["יעד איזון ($)"] / cur_p) - 1) * 100).round(2)
+                    st.dataframe(near_calls[["strike", "lastPrice", "IV (%)", "volume", "openInterest", "יעד איזון ($)", "נדרש מהמניה (%)"]].head(8), use_container_width=True)
+
+            with col_p:
+                st.markdown("#### 🔴 חוזי Put (קרובים למחיר הנוכחי)")
+                near_puts = puts_df[(puts_df["strike"] >= cur_p * 0.85) & (puts_df["strike"] <= cur_p * 1.10)].copy()
+                if not near_puts.empty:
+                    near_puts["IV (%)"] = (near_puts["impliedVolatility"] * 100).round(1)
+                    near_puts["יעד איזון ($)"] = (near_puts["strike"] - near_puts["lastPrice"]).round(2)
+                    near_puts["נדרש מהמניה (%)"] = (((near_puts["יעד איזון ($)"] / cur_p) - 1) * 100).round(2)
+                    st.dataframe(near_puts[["strike", "lastPrice", "IV (%)", "volume", "openInterest", "יעד איזון ($)", "נדרש מהמניה (%)"]].head(8), use_container_width=True)
+        else:
+            st.info("אין נתוני שרשרת אופציות זמינים לתאריך זה.")
+    else:
+        st.info(f"אין נתוני אופציות סחירות זמינים עבור {ticker} כרגע.")
+
+with tab5:
     if stats_summary and not hist.empty and "Close" in hist.columns:
         st.markdown(f"### 📈 גרף מחיר וסטטיסטיקות — **{ticker}** ({period})")
         st.area_chart(hist["Close"], color="#38bdf8")
@@ -483,7 +545,7 @@ with tab4:
     else:
         st.info("אין נתונים סטטיסטיים להצגה עבור הסימול שנבחר.")
 
-with tab5:
+with tab6:
     st.markdown(f"### 💬 עוזר מחקר וניווט באתר (ממוקד ב-**{ticker}**)")
     st.caption("שאל כל שאלה על הנתונים של המניה, על החדשות האחרונות שלה, או על איך למצוא מידע באתר.")
 
@@ -497,8 +559,8 @@ with tab5:
                 "**איך מתמצאים באתר בקלות:**\n"
                 "1. **שורת החיפוש למעלה:** הקלד כל טיקר אמריקאי ולחץ 'הצג מניה וחדשות'.\n"
                 "2. **טאב חדשות:** מציג כתבות עדכניות על המניה שבחרת ובצד ימין חדשות מאקרו.\n"
-                "3. **טאב רנטגן 90 יום:** מציג כתבות מ-3 החודשים האחרונים עם תיוג אזהרות/חיובי ונתוני דוחות.\n"
-                "4. **טאב סטטיסטיקת תגובת מחיר וזרזים:** בודק איך המניה הגיבה אחרי דוחות או ימי ירידה חדים ומאפשר לשמור זרזים כמו ביטול עסקה."
+                "3. **טאב תגובת מחיר וזרזים:** בודק סטטיסטית איך המניה זזה אחרי דוחות או ימי ירידה חדים.\n"
+                "4. **טאב מעבדת אופציות:** מציג כמה אחוזים השוק מתמחר שהמניה תזוז עד הפקיעה (Expected Move) ומה יעד האיזון של כל אופציה."
             )
         if any(w in q for w in ["חדשות", "אזהר", "פספוס", "סיכון", "חיובי", "קרה", "עסקה"]):
             res = f"**סיכום חדשות אחרונות עבור {company_name} ({ticker}):**\n"
@@ -527,7 +589,7 @@ with tab5:
     def ask_gemini_api(prompt_text, api_key):
         context_headlines = "\n".join([f"- {x['title']}" for x in ticker_news_list[:6]])
         system_context = (
-            f"אתה עוזר מחקר שוק ההון בעברית בתוך אתר אישי. המניה הפעילה כרגע: {company_name} ({ticker}). "
+            f"אתה עוזר מחקר שוק ההון ואופציות בעברית בתוך אתר אישי. המניה הפעילה כרגע: {company_name} ({ticker}). "
             f"נתונים סטטיסטיים ({period}): {stats_summary}. "
             f"כותרות חדשות אחרונות:\n{context_headlines}\n"
             f"ענה בעברית ברורה ותמציתית לשאלת המשתמש: {prompt_text}"
